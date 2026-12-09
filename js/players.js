@@ -31,6 +31,22 @@ export function playerStats(game) {
   });
 }
 
+/** Dashboard highlights: top completers, most-dared player and the fastest completion. */
+export function leaderboard(game) {
+  const stats = playerStats(game);
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const top = stats
+    .filter((p) => p.completed > 0)
+    .sort((a, b) => b.completed - a.completed || b.percent - a.percent || byName(a, b))
+    .slice(0, 3);
+  const mostDared = stats.filter((p) => p.total > 0).sort((a, b) => b.total - a.total || byName(a, b))[0] || null;
+  const fastest = game.dares
+    .filter((d) => d.status === 'completed' && d.completedAt && d.createdAt && game.playersById[d.assignedPlayerId])
+    .map((d) => ({ dare: d, player: game.playersById[d.assignedPlayerId], ms: Math.max(0, d.completedAt - d.createdAt) }))
+    .sort((a, b) => a.ms - b.ms)[0] || null;
+  return { top, mostDared, fastest };
+}
+
 export function gameTotals(game) {
   const total = game.dares.length;
   const completed = game.dares.filter((d) => d.status === 'completed').length;

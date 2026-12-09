@@ -41,6 +41,7 @@ export function normalizeGame(id, raw) {
   const players = Object.entries(raw.players || {})
     .map(([pid, p]) => ({ id: pid, name: String(p.name ?? ''), createdAt: p.createdAt || 0 }))
     .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+  const reactions = raw.reactions || {};
   const dares = Object.entries(raw.dares || {}).map(([did, d]) => ({
     id: did,
     description: String(d.description ?? ''),
@@ -48,6 +49,7 @@ export function normalizeGame(id, raw) {
     status: d.status === 'completed' ? 'completed' : 'pending',
     createdAt: d.createdAt || 0,
     completedAt: d.completedAt || null,
+    reactions: cleanCounts(reactions[did]),
   }));
   const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
   return {
@@ -61,6 +63,12 @@ export function normalizeGame(id, raw) {
     playersById,
     dares,
   };
+}
+
+function cleanCounts(raw) {
+  const out = {};
+  for (const [k, v] of Object.entries(raw || {})) if (Number.isFinite(v) && v > 0) out[k] = v;
+  return out;
 }
 
 /* ---------- write safety ---------- */

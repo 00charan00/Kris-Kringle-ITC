@@ -2,7 +2,7 @@
 // Config is injected at build time into js/env.js (see scripts/build.mjs).
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
-  getDatabase, ref, onValue, set, update, remove, push, get, serverTimestamp,
+  getDatabase, ref, onValue, set, update, remove, push, get, serverTimestamp, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 
 const REQUIRED = ['apiKey', 'databaseURL', 'projectId', 'appId'];
@@ -29,4 +29,4 @@ if (isConfigured) {
 }
 
 export { app, db };
-export { ref, onValue, set, update, remove, push, get, serverTimestamp };
+export { ref, onValue, set, update, remove, push, get, serverTimestamp, runTransaction };

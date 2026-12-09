@@ -3,12 +3,14 @@ import { isConfigured } from './firebase.js';
 import { watchConnection, subscribeGame, unsubscribeGame, friendlyError, isPermissionError } from './database.js';
 import {
   gameIdFromLocation, normalizeGameId, gameUrl, buildSummaryText, buildExport, createGame, parsePlayerNames, validateGameInput,
+  activityFeed,
 } from './games.js';
 import { newDareId, validateDare, submitDare, completeDare, filterDares, DARE_MAX } from './dares.js';
-import { playerStats, gameTotals, addPlayer, validatePlayerName } from './players.js';
+import { playerStats, gameTotals, leaderboard, addPlayer, newPlayerId, validatePlayerName } from './players.js';
+import { REACTIONS, hasReacted, addReaction } from './reactions.js';
 import {
   $, h, debounce, toast, confirmDialog, confetti, copyText, download, safeFilename,
-  formatDate, randomMessage, emptyState,
+  formatDate, randomMessage, emptyState, timeAgo, formatDuration,
 } from './ui.js';
 
 const state = {
@@ -20,6 +22,8 @@ const state = {
   dareId: null, // pre-generated so a repeated click can never create a second dare
   submitting: false,
   completing: new Set(),
+  reacting: new Set(), // "dareId:reaction" writes in flight
+  mine: new Set(), // dare/player IDs this browser wrote, so live announcements skip our own actions
   view: 'dashboard', // 'dashboard' (default) or 'players'
 };
 
@@ -86,6 +90,9 @@ function updateActionState() {
   document.querySelectorAll('.js-complete').forEach((b) => {
     b.disabled = !state.online || state.completing.has(b.dataset.id);
   });
+  document.querySelectorAll('.js-react').forEach((b) => {
+    b.disabled = !state.online || b.getAttribute('aria-pressed') === 'true' || state.reacting.has(b.dataset.key);
+  });
 }
 
 /* ---------- rendering ---------- */
@@ -102,6 +109,8 @@ function render() {
 
   syncPlayerOptions(game);
   renderStats(game);
+  renderLeaderboard(game);
+  renderActivity(game);
   renderPlayers(game);
   renderDares(game);
   updateActionState();
@@ -136,6 +145,55 @@ function renderStats(game) {
   $('#stat-progress').setAttribute('aria-valuenow', t.percent);
   $('#stat-bar').style.width = `${t.percent}%`;
   $('#players-count').textContent = t.players;
+}
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+
+function renderLeaderboard(game) {
+  const box = $('#leaderboard');
+  const { top, mostDared, fastest } = leaderboard(game);
+  if (!top.length && !mostDared) {
+    box.replaceChildren(h('p', { class: 'panel-empty' }, 'No dares yet. The leaderboard fills up as dares get done.'));
+    return;
+  }
+  const extras = [
+    mostDared && h('li', {}, h('span', { class: 'lb-icon', 'aria-hidden': 'true' }, '🎯'),
+      h('span', { class: 'lb-text' }, 'Most dared: ', h('b', {}, mostDared.name)),
+      h('span', { class: 'lb-value' }, `${mostDared.total} dare${mostDared.total === 1 ? '' : 's'}`)),
+    fastest && h('li', {}, h('span', { class: 'lb-icon', 'aria-hidden': 'true' }, '⚡'),
+      h('span', { class: 'lb-text' }, 'Fastest: ', h('b', {}, fastest.player.name)),
+      h('span', { class: 'lb-value' }, formatDuration(fastest.ms))),
+  ];
+  box.replaceChildren(
+    top.length
+      ? h('ol', { class: 'lb-list' }, top.map((p, i) => h('li', {},
+        h('span', { class: 'lb-icon', 'aria-hidden': 'true' }, MEDALS[i]),
+        h('span', { class: 'lb-text' }, h('b', {}, p.name)),
+        h('span', { class: 'lb-value' }, `${p.completed} done`))))
+      : h('p', { class: 'panel-empty' }, 'Nobody has completed a dare yet. Who will be first?'),
+    h('ul', { class: 'lb-list lb-extras' }, extras)
+  );
+}
+
+const ACTIVITY_ICONS = { game: '🎄', player: '🎅', dare: '🎁', done: '✅' };
+
+function renderActivity(game) {
+  const items = activityFeed(game, 6);
+  const now = Date.now();
+  $('#activity').replaceChildren(
+    ...items.map((e) => {
+      const body = [
+        h('span', { class: 'act-text' }, e.text),
+        h('time', { class: 'act-time', datetime: new Date(e.at).toISOString() }, timeAgo(e.at, now)),
+        e.detail ? h('span', { class: 'act-detail' }, `“${e.detail}”`) : null,
+      ];
+      return h('li', { class: `act act-${e.type}` },
+        h('span', { class: 'act-icon', 'aria-hidden': 'true' }, ACTIVITY_ICONS[e.type]),
+        e.dareId
+          ? h('button', { type: 'button', class: 'act-body act-link', title: 'Show this dare', onclick: () => spotlightDare(e.dareId) }, body)
+          : h('span', { class: 'act-body' }, body));
+    })
+  );
 }
 
 function renderPlayers(game) {
@@ -191,9 +249,37 @@ function dareCard(d, game) {
       h('span', { class: 'dare-for' }, '🎯 ', player ? player.name : 'Unknown player'),
       h('span', { class: 'dare-date' }, done ? `Completed ${formatDate(d.completedAt)}` : `Added ${formatDate(d.createdAt)}`)
     ),
+    reactionBar(d, game),
     done
       ? null
       : h('button', { type: 'button', class: 'btn btn-success btn-block js-complete', dataset: { id: d.id }, onclick: () => onComplete(d) }, 'Mark as Completed')
+  );
+}
+
+function reactionBar(d, game) {
+  return h(
+    'div',
+    { class: 'reactions', role: 'group', 'aria-label': 'Reactions' },
+    REACTIONS.map((r) => {
+      const count = d.reactions[r.key] || 0;
+      const given = hasReacted(game.id, d.id, r.key);
+      const key = `${d.id}:${r.key}`;
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `reaction js-react${given ? ' is-given' : ''}`,
+          dataset: { key },
+          'aria-pressed': String(given),
+          'aria-label': `${r.label} ${r.emoji}: ${count}`,
+          title: given ? 'You reacted' : r.label,
+          disabled: !state.online || given || state.reacting.has(key),
+          onclick: () => onReact(d, r.key),
+        },
+        h('span', { 'aria-hidden': 'true' }, r.emoji),
+        count ? h('span', { class: 'reaction-count' }, count) : null
+      );
+    })
   );
 }
 
@@ -260,6 +346,7 @@ async function onDareSubmit(e) {
   btn.disabled = true;
   btn.textContent = 'Sending…';
   try {
+    state.mine.add(state.dareId);
     await submitDare(game.id, state.dareId, input, state.online);
     $('#dare-dialog').close();
     toast('Dare submitted anonymously! 🎁', 'success');
@@ -287,6 +374,7 @@ async function onComplete(d) {
   });
   if (!ok || state.completing.has(d.id)) return;
   state.completing.add(d.id);
+  state.mine.add(d.id);
   updateActionState();
   try {
     const result = await completeDare(game.id, d.id, state.online);
@@ -297,6 +385,7 @@ async function onComplete(d) {
       toast('Someone already marked that dare as completed.', 'info');
     }
   } catch (err) {
+    state.mine.delete(d.id);
     toast(friendlyError(err), 'error');
   } finally {
     state.completing.delete(d.id);
@@ -319,7 +408,9 @@ async function onPlayerSubmit(e) {
   state.addingPlayer = true;
   $('#player-submit').disabled = true;
   try {
-    await addPlayer(state.game.id, input.value, state.online);
+    const playerId = newPlayerId(state.game.id);
+    state.mine.add(playerId);
+    await addPlayer(state.game.id, input.value, state.online, playerId);
     input.value = '';
     toast('Player added to the list.', 'success');
   } catch (err) {
@@ -328,6 +419,61 @@ async function onPlayerSubmit(e) {
   } finally {
     state.addingPlayer = false;
     $('#player-submit').disabled = false;
+  }
+}
+
+async function onReact(d, key) {
+  const id = `${d.id}:${key}`;
+  if (state.reacting.has(id) || !state.game) return;
+  state.reacting.add(id);
+  updateActionState();
+  try {
+    await addReaction(state.game.id, d.id, key, state.online);
+  } catch (err) {
+    toast(friendlyError(err), 'error');
+  } finally {
+    state.reacting.delete(id);
+    render();
+  }
+}
+
+/* ---------- live announcements ---------- */
+// Compares two consecutive snapshots and tells everyone what other people just did.
+function announceChanges(prev, game) {
+  const before = new Map(prev.dares.map((d) => [d.id, d]));
+  const hadPlayer = new Set(prev.players.map((p) => p.id));
+  const name = (d) => game.playersById[d.assignedPlayerId]?.name || 'Someone';
+  const news = [];
+  const highlight = [];
+  let celebrate = false;
+
+  for (const d of game.dares) {
+    if (state.mine.has(d.id)) continue;
+    const old = before.get(d.id);
+    if (!old) {
+      news.push({ icon: '🎁', text: `New dare for ${name(d)}!`, type: 'info' });
+      highlight.push(d.id);
+    } else if (old.status === 'pending' && d.status === 'completed') {
+      news.push({ icon: '🎉', text: `${name(d)} completed a dare: “${d.description}”`, type: 'success' });
+      highlight.push(d.id);
+      celebrate = true;
+    }
+  }
+  for (const p of game.players) {
+    if (!hadPlayer.has(p.id) && !state.mine.has(p.id)) news.push({ icon: '🎅', text: `${p.name} joined the game`, type: 'info' });
+  }
+  if (!news.length) return;
+
+  // A burst of changes (e.g. after reconnecting) becomes one toast instead of a pile.
+  if (news.length > 3) toast(`${news.length} new updates on the board`, 'info', 5000, '🔔');
+  else news.forEach((n) => toast(n.text, n.type, 5000, n.icon));
+  if (celebrate && !document.hidden) confetti();
+  for (const id of highlight) {
+    const card = document.querySelector(`.dare-card[data-id="${CSS.escape(id)}"]`);
+    if (card) {
+      card.classList.add('spotlight');
+      setTimeout(() => card.classList.remove('spotlight'), 3500);
+    }
   }
 }
 
@@ -363,13 +509,18 @@ function surpriseMe() {
   const game = state.game;
   const pending = game?.dares.filter((d) => d.status === 'pending') || [];
   if (!pending.length) return toast('No pending dares to pick from yet.', 'info');
+  spotlightDare(pending[Math.floor(Math.random() * pending.length)].id);
+}
+
+/** Clears filters so the dare is visible, then scrolls to it and makes it glow. */
+function spotlightDare(dareId) {
   Object.assign(state.filters, { query: '', playerId: 'all', status: 'all' });
   $('#search').value = '';
   $('#filter-status').value = 'all';
+  $('#filter-player').value = 'all';
   render();
   setView('dashboard');
-  const pick = pending[Math.floor(Math.random() * pending.length)];
-  const card = document.querySelector(`.dare-card[data-id="${CSS.escape(pick.id)}"]`);
+  const card = document.querySelector(`.dare-card[data-id="${CSS.escape(dareId)}"]`);
   if (!card) return;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   card.classList.add('spotlight');
@@ -445,6 +596,8 @@ function start() {
   // Connection indicator: stay in "Connecting…" briefly before declaring "Offline".
   setTimeout(() => { state.offlineGrace = true; setOnline(state.online); }, 6000);
   watchConnection(setOnline);
+  // Keep "5 min ago" labels fresh between updates.
+  setInterval(() => { if (state.game && !document.hidden) renderActivity(state.game); }, 60 * 1000);
 
   state.gameId = gameIdFromLocation();
   if (!state.gameId) {
@@ -455,9 +608,11 @@ function start() {
 
   subscribeGame(state.gameId, {
     onData(game) {
+      const prev = state.game;
       state.game = game;
       if ($('#board').hidden) show('board');
       render();
+      if (prev && prev.id === game.id) announceChanges(prev, game);
     },
     onMissing() {
       state.game = null;

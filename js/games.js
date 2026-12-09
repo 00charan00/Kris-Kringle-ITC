@@ -73,6 +73,24 @@ export async function createGame({ name, description, playerNames = [] }, online
   return id;
 }
 
+/* ---------- activity feed (pure) ---------- */
+// Players added in the first minute were entered on the create form, so they are part of "game started".
+const SETUP_WINDOW_MS = 60 * 1000;
+
+export function activityFeed(game, limit = 6) {
+  const name = (id) => game.playersById[id]?.name || 'Unknown player';
+  const events = [];
+  if (game.info.createdAt) events.push({ type: 'game', at: game.info.createdAt, text: 'The game started' });
+  for (const p of game.players) {
+    if (p.createdAt - game.info.createdAt > SETUP_WINDOW_MS) events.push({ type: 'player', at: p.createdAt, text: `${p.name} joined the game` });
+  }
+  for (const d of game.dares) {
+    if (d.createdAt) events.push({ type: 'dare', at: d.createdAt, text: `New dare for ${name(d.assignedPlayerId)}`, dareId: d.id });
+    if (d.completedAt) events.push({ type: 'done', at: d.completedAt, text: `${name(d.assignedPlayerId)} completed a dare`, detail: d.description, dareId: d.id });
+  }
+  return events.sort((a, b) => b.at - a.at).slice(0, limit);
+}
+
 /* ---------- export / summary ---------- */
 export function buildExport(game) {
   return {
@@ -83,7 +101,7 @@ export function buildExport(game) {
     players: game.players.map((p) => ({ id: p.id, name: p.name, createdAt: p.createdAt })),
     dares: game.dares.map((d) => ({
       id: d.id, description: d.description, assignedPlayerId: d.assignedPlayerId,
-      status: d.status, createdAt: d.createdAt, completedAt: d.completedAt,
+      status: d.status, createdAt: d.createdAt, completedAt: d.completedAt, reactions: d.reactions,
     })),
   };
 }

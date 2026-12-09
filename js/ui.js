@@ -33,6 +33,29 @@ export const debounce = (fn, ms = 200) => {
 const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 export const formatDate = (ts) => (ts ? dateFmt.format(new Date(ts)) : '—');
+
+/** "just now", "5 min ago", "3 h ago", "yesterday", then a date. Clock skew never shows "in the future". */
+export function timeAgo(ts, now = Date.now()) {
+  if (!ts) return '';
+  const min = Math.floor(Math.max(0, now - ts) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs} h ago`;
+  if (hrs < 48) return 'yesterday';
+  return formatDate(ts);
+}
+
+/** Short human duration: "under a minute", "12 min", "3 h 5 min", "2 days". */
+export function formatDuration(ms) {
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return min % 60 ? `${hrs} h ${min % 60} min` : `${hrs} h`;
+  const days = Math.round(hrs / 24);
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
 export const formatDateTime = (ts) => (ts ? `${dateFmt.format(new Date(ts))}, ${timeFmt.format(new Date(ts))}` : '—');
 
 /* ---------- Christmas flavour ---------- */
@@ -56,14 +79,14 @@ export const randomMessage = (exclude) => {
 };
 
 /* ---------- toasts ---------- */
-export function toast(message, type = 'info', ms = 4000) {
+export function toast(message, type = 'info', ms = 4000, icon = null) {
   let box = $('#toasts');
   if (!box) {
     box = h('div', { id: 'toasts', class: 'toasts', role: 'status', 'aria-live': 'polite' });
     document.body.append(box);
   }
-  const icon = { success: '✅', error: '⚠️', info: '🎄' }[type] || '🎄';
-  const el = h('div', { class: `toast toast-${type}` }, h('span', { 'aria-hidden': 'true' }, icon), h('span', {}, message));
+  const glyph = icon || { success: '✅', error: '⚠️', info: '🎄' }[type] || '🎄';
+  const el = h('div', { class: `toast toast-${type}` }, h('span', { 'aria-hidden': 'true' }, glyph), h('span', {}, message));
   box.append(el);
   const remove = () => {
     el.classList.add('leaving');

@@ -61,6 +61,15 @@
           }
         },
 
+        "reactions": {
+          "$dareId": {
+            "$reaction": {
+              ".write": "newData.exists() && root.child('games').child($gameId).child('dares').child($dareId).exists()",
+              ".validate": "$reaction.matches(/^(laugh|fire|clap|tree)$/) && newData.isNumber() && ((!data.exists() && newData.val() === 1) || (data.exists() && newData.val() === data.val() + 1))"
+            }
+          }
+        },
+
         "$other": { ".validate": false }
       }
     }
