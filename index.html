@@ -86,15 +86,37 @@
     <div id="board" hidden>
       <p class="game-desc" id="game-desc" hidden></p>
 
-      <section class="section" aria-labelledby="players-title">
-        <h2 class="section-title" id="players-title">🎅 Player Overview</h2>
-        <form id="player-form" class="inline-form" novalidate>
-          <label class="sr-only" for="player-name">Add a player</label>
-          <input id="player-name" class="input" maxlength="40" autocomplete="off" placeholder="Add a player to the list…">
-          <button class="btn btn-primary" type="submit" id="player-submit">➕ Add player</button>
-        </form>
-        <p class="form-error" id="player-error" role="alert" hidden></p>
-        <div id="players" class="players-grid"></div>
+      <nav class="tabs" role="tablist" aria-label="Board sections">
+        <button type="button" class="tab" role="tab" id="tab-dashboard" aria-controls="view-dashboard" data-view="dashboard">📊 Dashboard</button>
+        <button type="button" class="tab" role="tab" id="tab-players" aria-controls="view-players" data-view="players">🎅 Players <span class="count" id="players-count">0</span></button>
+      </nav>
+
+      <!-- Players view -->
+      <div id="view-players" role="tabpanel" aria-labelledby="tab-players" hidden>
+        <section class="section" aria-labelledby="players-title">
+          <h2 class="section-title" id="players-title">🎅 Player Overview</h2>
+          <form id="player-form" class="inline-form" novalidate>
+            <label class="sr-only" for="player-name">Add a player</label>
+            <input id="player-name" class="input" maxlength="40" autocomplete="off" placeholder="Add a player to the list…">
+            <button class="btn btn-primary" type="submit" id="player-submit">➕ Add player</button>
+          </form>
+          <p class="form-error" id="player-error" role="alert" hidden></p>
+          <p class="hint players-hint">Tap a player to see their dares on the dashboard.</p>
+          <div id="players" class="players-grid"></div>
+        </section>
+      </div>
+
+      <!-- Dashboard view (default) -->
+      <div id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+      <section class="stats" aria-label="Game summary">
+        <div class="stat"><span class="stat-value" id="stat-players">0</span><span class="stat-label">Players</span></div>
+        <div class="stat"><span class="stat-value" id="stat-total">0</span><span class="stat-label">Dares</span></div>
+        <div class="stat stat-pending"><span class="stat-value" id="stat-pending">0</span><span class="stat-label">Pending</span></div>
+        <div class="stat stat-done"><span class="stat-value" id="stat-completed">0</span><span class="stat-label">Completed</span></div>
+        <div class="stat stat-wide">
+          <span class="stat-label"><b id="stat-percent">0%</b> of all dares completed</span>
+          <span class="progress" role="progressbar" id="stat-progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Overall completion"><span id="stat-bar" style="width:0%"></span></span>
+        </div>
       </section>
 
       <section class="toolbar" aria-label="Search and filter dares">
@@ -133,6 +155,7 @@
         <button type="button" class="btn btn-ghost" id="download-summary">📄 Download summary</button>
         <button type="button" class="btn btn-ghost" id="export-json">💾 Export JSON</button>
       </section>
+      </div>
     </div>
   </main>
 

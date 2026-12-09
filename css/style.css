@@ -153,6 +153,32 @@ textarea.input { resize: vertical; min-height: 96px; }
 .section-title { font-family: var(--font-display); font-size: 1.35rem; color: var(--green-800); margin-bottom: 0.8rem; display: flex; align-items: center; gap: 0.5rem; }
 .count { font-family: var(--font-body); font-size: 0.8rem; background: var(--green-800); color: var(--cream-100); border-radius: 999px; padding: 0.1rem 0.6rem; }
 
+/* ---------- board tabs ---------- */
+.tabs { display: flex; gap: 0.4rem; margin-bottom: 1.2rem; padding: 0.3rem; background: var(--cream-200); border: 1px solid var(--line); border-radius: 999px; }
+.tab {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+  padding: 0.6rem 1rem; border: 0; border-radius: 999px; background: transparent; color: var(--green-800);
+  font: inherit; font-weight: 700; cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.tab:hover { background: var(--cream-100); }
+.tab.is-active { background: var(--green-800); color: var(--cream-100); box-shadow: var(--shadow-sm); }
+.tab.is-active .count { background: var(--gold-500); color: var(--green-950); }
+.tab:focus-visible { outline: 3px solid var(--gold-500); outline-offset: 2px; }
+
+/* ---------- dashboard stats ---------- */
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.7rem; margin-bottom: 1.2rem; }
+.stat {
+  display: flex; flex-direction: column; gap: 0.2rem; padding: 0.9rem 1rem;
+  background: var(--cream-50); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.stat-value { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; line-height: 1; color: var(--green-800); }
+.stat-label { font-size: 0.85rem; color: var(--ink-soft); }
+.stat-label b { color: var(--green-700); font-size: 1rem; }
+.stat-pending { border-left: 5px solid var(--gold-500); }
+.stat-done { border-left: 5px solid var(--green-700); }
+.stat-wide { grid-column: 1 / -1; justify-content: center; gap: 0.5rem; }
+.players-hint { margin: -0.2rem 0 0.8rem; }
+
 /* ---------- player overview ---------- */
 .players-grid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; }
 .player-card {
@@ -246,11 +272,14 @@ dialog.modal[open] { animation: pop 0.2s ease; }
   .toolbar { grid-template-columns: 2fr 1fr 1fr 1fr; }
   .toolbar-search { grid-column: auto; }
   .players-grid { grid-template-columns: repeat(2, 1fr); }
+  .stats { grid-template-columns: repeat(4, 1fr); }
   .toasts { bottom: 1.5rem; }
 }
 @media (min-width: 900px) {
   .columns { grid-template-columns: 1fr 1fr; align-items: start; }
   .players-grid { grid-template-columns: repeat(3, 1fr); }
+  .stats { grid-template-columns: repeat(4, 1fr) 2fr; }
+  .stat-wide { grid-column: auto; }
   .fab { display: none; }
   .main { padding-bottom: 3rem; }
   .hero { padding: 1.2rem 2rem 2.2rem; }

@@ -5,7 +5,7 @@ import {
   gameIdFromLocation, normalizeGameId, gameUrl, buildSummaryText, buildExport, createGame, parsePlayerNames, validateGameInput,
 } from './games.js';
 import { newDareId, validateDare, submitDare, completeDare, filterDares, DARE_MAX } from './dares.js';
-import { playerStats, addPlayer, validatePlayerName } from './players.js';
+import { playerStats, gameTotals, addPlayer, validatePlayerName } from './players.js';
 import {
   $, h, debounce, toast, confirmDialog, confetti, copyText, download, safeFilename,
   formatDate, randomMessage, emptyState,
@@ -20,7 +20,11 @@ const state = {
   dareId: null, // pre-generated so a repeated click can never create a second dare
   submitting: false,
   completing: new Set(),
+  view: 'dashboard', // 'dashboard' (default) or 'players'
 };
+
+const VIEWS = ['dashboard', 'players'];
+const viewFromHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard');
 
 const els = {
   connChip: $('#conn-chip'),
@@ -44,6 +48,23 @@ function showError(title, text, art = 'snowman') {
   const holder = $('#error-art');
   holder.replaceChildren(emptyState(art, '', ''));
   show('error');
+}
+
+/* ---------- board tabs ---------- */
+function setView(view, { updateHash = true } = {}) {
+  state.view = VIEWS.includes(view) ? view : 'dashboard';
+  for (const v of VIEWS) {
+    const active = v === state.view;
+    $(`#view-${v}`).hidden = !active;
+    const tab = $(`#tab-${v}`);
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
+  if (updateHash) {
+    const hash = state.view === 'dashboard' ? '' : `#${state.view}`;
+    if (location.hash !== hash) history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
+  }
 }
 
 /* ---------- connection status ---------- */
@@ -80,6 +101,7 @@ function render() {
   descEl.hidden = !game.info.description;
 
   syncPlayerOptions(game);
+  renderStats(game);
   renderPlayers(game);
   renderDares(game);
   updateActionState();
@@ -104,6 +126,18 @@ function syncPlayerOptions(game) {
   if (chosen && game.playersById[chosen]) select.value = chosen;
 }
 
+function renderStats(game) {
+  const t = gameTotals(game);
+  $('#stat-players').textContent = t.players;
+  $('#stat-total').textContent = t.total;
+  $('#stat-pending').textContent = t.pending;
+  $('#stat-completed').textContent = t.completed;
+  $('#stat-percent').textContent = `${t.percent}%`;
+  $('#stat-progress').setAttribute('aria-valuenow', t.percent);
+  $('#stat-bar').style.width = `${t.percent}%`;
+  $('#players-count').textContent = t.players;
+}
+
 function renderPlayers(game) {
   const box = $('#players');
   const stats = playerStats(game);
@@ -119,11 +153,13 @@ function renderPlayers(game) {
           type: 'button',
           class: `player-card${state.filters.playerId === p.id ? ' is-active' : ''}`,
           'aria-pressed': state.filters.playerId === p.id,
-          title: 'Show only this player’s dares',
+          title: 'Show this player’s dares on the dashboard',
           onclick: () => {
-            state.filters.playerId = state.filters.playerId === p.id ? 'all' : p.id;
-            $('#filter-player').value = state.filters.playerId;
+            state.filters.playerId = p.id;
+            $('#filter-player').value = p.id;
             render();
+            setView('dashboard');
+            window.scrollTo({ top: $('#board').offsetTop - 8, behavior: 'smooth' });
           },
         },
         h('span', { class: 'player-name' }, p.name),
@@ -193,6 +229,7 @@ function openDareDialog() {
   if (!game) return;
   if (!game.players.length) {
     toast('Add at least one player first, so a dare can be assigned.', 'info', 5000);
+    setView('players');
     $('#player-name').focus();
     return;
   }
@@ -330,6 +367,7 @@ function surpriseMe() {
   $('#search').value = '';
   $('#filter-status').value = 'all';
   render();
+  setView('dashboard');
   const pick = pending[Math.floor(Math.random() * pending.length)];
   const card = document.querySelector(`.dare-card[data-id="${CSS.escape(pick.id)}"]`);
   if (!card) return;
@@ -359,6 +397,16 @@ function bindStaticUI() {
   $('#sort').addEventListener('change', (e) => { state.filters.sort = e.target.value; render(); });
 
   $('#random-btn').addEventListener('click', surpriseMe);
+
+  for (const v of VIEWS) $(`#tab-${v}`).addEventListener('click', () => setView(v));
+  $('.tabs').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = VIEWS[(VIEWS.indexOf(state.view) + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length];
+    setView(next);
+    $(`#tab-${next}`).focus();
+  });
+  window.addEventListener('hashchange', () => setView(viewFromHash(), { updateHash: false }));
+  setView(viewFromHash(), { updateHash: false });
   els.msg.addEventListener('click', () => { els.msg.textContent = randomMessage(els.msg.textContent); });
   els.msg.textContent = randomMessage();
 
