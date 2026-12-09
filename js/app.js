@@ -8,6 +8,7 @@ import {
 import { newDareId, validateDare, submitDare, completeDare, filterDares, DARE_MAX } from './dares.js';
 import { playerStats, gameTotals, leaderboard, addPlayer, newPlayerId, validatePlayerName } from './players.js';
 import { REACTIONS, hasReacted, addReaction } from './reactions.js';
+import { createSnow, snowPreference, saveSnowPreference } from './snow.js';
 import {
   $, h, debounce, toast, confirmDialog, confetti, copyText, download, safeFilename,
   formatDate, randomMessage, emptyState, timeAgo, formatDuration,
@@ -25,7 +26,45 @@ const state = {
   reacting: new Set(), // "dareId:reaction" writes in flight
   mine: new Set(), // dare/player IDs this browser wrote, so live announcements skip our own actions
   view: 'dashboard', // 'dashboard' (default) or 'players'
+  popKey: null, // reaction that was just given, so it can bounce once
 };
+
+/* ---------- entrance animations ---------- */
+// Full re-renders happen on every Firebase update, so only items seen for the first time
+// get the entrance animation; everything else stays still.
+const seenItems = new Set();
+function enter(key, index = 0) {
+  if (seenItems.has(key)) return {};
+  seenItems.add(key);
+  return { extraClass: ' is-new', style: `--i:${Math.min(index, 12)}` };
+}
+
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** Counts a number up (or down) to its new value. */
+function countTo(el, value, suffix = '') {
+  const from = Number(el.dataset.value ?? 0);
+  el.dataset.value = value;
+  if (from === value || prefersReducedMotion() || document.hidden) {
+    el.textContent = `${value}${suffix}`;
+    return;
+  }
+  cancelAnimationFrame(el._countFrame);
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, Math.max(0, (now - start) / 700)); // a frame timestamp can predate `start`
+    const eased = 1 - (1 - t) ** 3;
+    el.textContent = `${Math.round(from + (value - from) * eased)}${suffix}`;
+    if (t < 1) el._countFrame = requestAnimationFrame(step);
+  };
+  el._countFrame = requestAnimationFrame(step);
+  if (value > from) {
+    const tile = el.closest('.stat');
+    tile?.classList.remove('bump');
+    void tile?.offsetWidth; // restart the animation
+    tile?.classList.add('bump');
+  }
+}
 
 const VIEWS = ['dashboard', 'players'];
 const viewFromHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard');
@@ -137,11 +176,11 @@ function syncPlayerOptions(game) {
 
 function renderStats(game) {
   const t = gameTotals(game);
-  $('#stat-players').textContent = t.players;
-  $('#stat-total').textContent = t.total;
-  $('#stat-pending').textContent = t.pending;
-  $('#stat-completed').textContent = t.completed;
-  $('#stat-percent').textContent = `${t.percent}%`;
+  countTo($('#stat-players'), t.players);
+  countTo($('#stat-total'), t.total);
+  countTo($('#stat-pending'), t.pending);
+  countTo($('#stat-completed'), t.completed);
+  countTo($('#stat-percent'), t.percent, '%');
   $('#stat-progress').setAttribute('aria-valuenow', t.percent);
   $('#stat-bar').style.width = `${t.percent}%`;
   $('#players-count').textContent = t.players;
@@ -187,7 +226,8 @@ function renderActivity(game) {
         h('time', { class: 'act-time', datetime: new Date(e.at).toISOString() }, timeAgo(e.at, now)),
         e.detail ? h('span', { class: 'act-detail' }, `“${e.detail}”`) : null,
       ];
-      return h('li', { class: `act act-${e.type}` },
+      const anim = enter(`act:${e.type}:${e.dareId || e.text}:${e.at}`);
+      return h('li', { class: `act act-${e.type}${anim.extraClass || ''}`, style: anim.style },
         h('span', { class: 'act-icon', 'aria-hidden': 'true' }, ACTIVITY_ICONS[e.type]),
         e.dareId
           ? h('button', { type: 'button', class: 'act-body act-link', title: 'Show this dare', onclick: () => spotlightDare(e.dareId) }, body)
@@ -204,12 +244,14 @@ function renderPlayers(game) {
     return;
   }
   box.replaceChildren(
-    ...stats.map((p) =>
-      h(
+    ...stats.map((p, i) => {
+      const anim = enter(`player:${p.id}`, i);
+      return h(
         'button',
         {
           type: 'button',
-          class: `player-card${state.filters.playerId === p.id ? ' is-active' : ''}`,
+          class: `player-card${state.filters.playerId === p.id ? ' is-active' : ''}${anim.extraClass || ''}`,
+          style: anim.style,
           'aria-pressed': state.filters.playerId === p.id,
           title: 'Show this player’s dares on the dashboard',
           onclick: () => {
@@ -230,17 +272,18 @@ function renderPlayers(game) {
         ),
         h('span', { class: 'progress', role: 'progressbar', 'aria-valuenow': p.percent, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': `${p.name} completion` }, h('span', { style: `width:${p.percent}%` })),
         h('span', { class: 'player-percent' }, `${p.percent}% complete`)
-      )
-    )
+      );
+    })
   );
 }
 
-function dareCard(d, game) {
+function dareCard(d, game, index = 0) {
   const done = d.status === 'completed';
   const player = game.playersById[d.assignedPlayerId];
+  const anim = enter(`dare:${d.id}:${d.status}`, index); // a newly completed dare animates into its new column
   return h(
     'article',
-    { class: `dare-card ${done ? 'is-done' : 'is-pending'}`, dataset: { id: d.id } },
+    { class: `dare-card ${done ? 'is-done' : 'is-pending'}${anim.extraClass || ''}`, style: anim.style, dataset: { id: d.id } },
     h('div', { class: 'dare-top' }, h('span', { class: `badge ${done ? 'badge-done' : 'badge-pending'}` }, done ? '✅ Completed' : '⏳ Pending')),
     h('p', { class: 'dare-text' }, d.description),
     h(
@@ -268,7 +311,7 @@ function reactionBar(d, game) {
         'button',
         {
           type: 'button',
-          class: `reaction js-react${given ? ' is-given' : ''}`,
+          class: `reaction js-react${given ? ' is-given' : ''}${state.popKey === key ? ' pop' : ''}`,
           dataset: { key },
           'aria-pressed': String(given),
           'aria-label': `${r.label} ${r.emoji}: ${count}`,
@@ -305,8 +348,8 @@ function renderDares(game) {
     return emptyState('snowman', 'Nothing completed yet', 'Completed dares will show up here.');
   };
 
-  $('#pending-list').replaceChildren(...(pending.length ? pending.map((d) => dareCard(d, game)) : [emptyFor('pending')]));
-  $('#completed-list').replaceChildren(...(completed.length ? completed.map((d) => dareCard(d, game)) : [emptyFor('completed')]));
+  $('#pending-list').replaceChildren(...(pending.length ? pending.map((d, i) => dareCard(d, game, i)) : [emptyFor('pending')]));
+  $('#completed-list').replaceChildren(...(completed.length ? completed.map((d, i) => dareCard(d, game, i)) : [emptyFor('completed')]));
 }
 
 /* ---------- actions ---------- */
@@ -429,6 +472,8 @@ async function onReact(d, key) {
   updateActionState();
   try {
     await addReaction(state.game.id, d.id, key, state.online);
+    state.popKey = id;
+    setTimeout(() => { if (state.popKey === id) state.popKey = null; }, 800);
   } catch (err) {
     toast(friendlyError(err), 'error');
   } finally {
@@ -521,6 +566,25 @@ function spotlightDare(dareId) {
 }
 
 /* ---------- boot ---------- */
+function setupFestiveUI() {
+  // Twinkling lights along the bottom of the header.
+  $('#lights').replaceChildren(...Array.from({ length: 32 }, () => h('span', { class: 'bulb' })));
+
+  const snow = createSnow();
+  const toggle = $('#snow-toggle');
+  const apply = (on) => {
+    snow.setEnabled(on);
+    toggle.setAttribute('aria-pressed', String(on));
+    $('#snow-text').textContent = on ? 'Snow on' : 'Snow off';
+  };
+  apply(snowPreference());
+  toggle.addEventListener('click', () => {
+    const on = !snow.enabled;
+    saveSnowPreference(on);
+    apply(on);
+  });
+}
+
 function bindStaticUI() {
   document.querySelectorAll('.js-add-dare').forEach((b) => b.addEventListener('click', openDareDialog));
   $('#dare-form').addEventListener('submit', onDareSubmit);
@@ -574,6 +638,7 @@ function bindStaticUI() {
 }
 
 function start() {
+  setupFestiveUI();
   bindStaticUI();
 
   if (!isConfigured) {
