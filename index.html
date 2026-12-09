@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kris Kringle Dare Board</title>
+  <meta name="description" content="An anonymous, real-time Kris Kringle dare board. Add a dare, complete a dare, spread the Christmas spirit.">
+  <meta name="theme-color" content="#14452f">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/icons/tree.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/env.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <div id="offline-banner" class="offline-banner" role="alert" hidden>
+    ⚠️ You're offline. The board will update again as soon as you reconnect. Adding or completing dares is paused.
+  </div>
+
+  <header class="hero">
+    <div class="hero-bar">
+      <span class="chip chip-live is-connecting" id="conn-chip" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span><span id="conn-text">Connecting…</span>
+      </span>
+      <span class="chip chip-anon" title="No accounts, no names: nobody can see who added a dare">🎭 Fully anonymous · no login</span>
+    </div>
+
+    <h1 class="hero-title"><span aria-hidden="true">🎄</span> Kris Kringle Dare Board</h1>
+    <p class="hero-subtitle">Spread the Christmas spirit. Complete the unexpected!</p>
+    <p class="game-name" id="game-name" hidden></p>
+
+    <div class="hero-actions" id="hero-actions" hidden>
+      <button type="button" class="btn btn-gold btn-lg js-add-dare" disabled>🎁 Add Dare</button>
+      <button type="button" class="btn btn-outline-light" id="random-btn">🎲 Surprise me</button>
+    </div>
+    <button type="button" class="msg-btn" id="xmas-msg" title="Tap for another message"></button>
+  </header>
+
+  <main id="main" class="main">
+    <!-- Loading -->
+    <section id="state-loading" class="panel center" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Unwrapping the board…</p>
+    </section>
+
+    <!-- No game in URL -->
+    <div id="state-landing" hidden>
+      <section class="panel center">
+        <div id="landing-art"></div>
+        <h2>Start a new game</h2>
+        <p class="muted">No sign-up. You get a link to share; everyone who opens it can add players and dares.</p>
+        <form id="create-form" class="stack" novalidate>
+          <div class="field">
+            <label class="field-label" for="new-name">Game name</label>
+            <input id="new-name" class="input" maxlength="80" placeholder="UPS Kris Kringle 2026" required>
+          </div>
+          <div class="field">
+            <label class="field-label" for="new-players">Players (optional, one per line)</label>
+            <textarea id="new-players" class="input" rows="4" placeholder="Charan&#10;Tarun&#10;Adlin"></textarea>
+            <small class="hint">Anyone can add more names later from the board.</small>
+          </div>
+          <p class="form-error" id="create-error" role="alert" hidden></p>
+          <button class="btn btn-primary btn-block" type="submit" id="create-submit">🎄 Create game</button>
+        </form>
+      </section>
+      <section class="panel center">
+        <h2>Join a game</h2>
+        <p class="muted">Open the link you were sent, or enter the game code.</p>
+        <form id="code-form" class="code-form">
+          <label class="sr-only" for="code-input">Game code</label>
+          <input id="code-input" class="input" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="e.g. K7M2QX9P" required>
+          <button class="btn btn-ghost" type="submit">Open board</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Error / not found -->
+    <section id="state-error" class="panel center" hidden>
+      <div id="error-art"></div>
+      <h2 id="error-title">Something went wrong</h2>
+      <p class="muted" id="error-text"></p>
+      <p><a class="btn btn-primary" href="/">Enter a different code</a></p>
+    </section>
+
+    <!-- Board -->
+    <div id="board" hidden>
+      <p class="game-desc" id="game-desc" hidden></p>
+
+      <section class="section" aria-labelledby="players-title">
+        <h2 class="section-title" id="players-title">🎅 Player Overview</h2>
+        <form id="player-form" class="inline-form" novalidate>
+          <label class="sr-only" for="player-name">Add a player</label>
+          <input id="player-name" class="input" maxlength="40" autocomplete="off" placeholder="Add a player to the list…">
+          <button class="btn btn-primary" type="submit" id="player-submit">➕ Add player</button>
+        </form>
+        <p class="form-error" id="player-error" role="alert" hidden></p>
+        <div id="players" class="players-grid"></div>
+      </section>
+
+      <section class="toolbar" aria-label="Search and filter dares">
+        <div class="toolbar-search">
+          <label class="sr-only" for="search">Search dares</label>
+          <input id="search" class="input" type="search" placeholder="Search dares or players…" autocomplete="off">
+        </div>
+        <label class="sr-only" for="filter-player">Filter by player</label>
+        <select id="filter-player" class="input"></select>
+        <label class="sr-only" for="filter-status">Filter by status</label>
+        <select id="filter-status" class="input">
+          <option value="all">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="completed">Completed</option>
+        </select>
+        <label class="sr-only" for="sort">Sort</label>
+        <select id="sort" class="input">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </section>
+
+      <div class="columns">
+        <section class="section" id="pending-section" aria-labelledby="pending-title">
+          <h2 class="section-title" id="pending-title">⏳ Pending Dares <span class="count" id="pending-count">0</span></h2>
+          <div id="pending-list" class="card-list"></div>
+        </section>
+        <section class="section" id="completed-section" aria-labelledby="completed-title">
+          <h2 class="section-title" id="completed-title">✅ Completed Dares <span class="count" id="completed-count">0</span></h2>
+          <div id="completed-list" class="card-list"></div>
+        </section>
+      </div>
+
+      <section class="share-row" aria-label="Share and export">
+        <button type="button" class="btn btn-ghost" id="copy-link">🔗 Copy game link</button>
+        <button type="button" class="btn btn-ghost" id="download-summary">📄 Download summary</button>
+        <button type="button" class="btn btn-ghost" id="export-json">💾 Export JSON</button>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Dares are anonymous: no names, emails or accounts are collected. Anyone with the game link can add players and dares or mark a dare completed, so play fair. 🎅</p>
+  </footer>
+
+  <button type="button" class="fab js-add-dare" id="fab" aria-label="Add dare" hidden disabled>🎁</button>
+
+  <!-- Add dare modal -->
+  <dialog id="dare-dialog" class="modal" aria-labelledby="dare-dialog-title">
+    <form id="dare-form" class="modal-body" novalidate>
+      <h2 class="modal-title" id="dare-dialog-title">🎁 Add an anonymous dare</h2>
+      <p class="modal-text">Nobody will see who wrote it. Keep it fun and office-friendly.</p>
+
+      <div class="field">
+        <label class="field-label" for="dare-text">Dare description</label>
+        <textarea id="dare-text" class="input" rows="4" maxlength="280" required placeholder="e.g. Perform a 30-second dance without music."></textarea>
+        <small class="hint"><span id="dare-count">0</span>/280</small>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="dare-player">Assign to</label>
+        <select id="dare-player" class="input" required></select>
+      </div>
+
+      <p class="form-error" id="dare-error" role="alert" hidden></p>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="dare-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="dare-submit">Submit Dare</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
