@@ -10,7 +10,7 @@ import { playerStats, gameTotals, leaderboard, addPlayer, newPlayerId, validateP
 import { REACTIONS, hasReacted, toggleReaction } from './reactions.js';
 import { createSnow, snowPreference, saveSnowPreference } from './snow.js';
 import {
-  $, h, debounce, toast, confirmDialog, confetti, copyText, download, safeFilename,
+  $, h, debounce, toast, formDialog, confetti, copyText, download, safeFilename,
   formatDate, randomMessage, emptyState, timeAgo, formatDuration,
 } from './ui.js';
 
@@ -410,18 +410,18 @@ async function onComplete(d) {
   if (state.completing.has(d.id)) return;
   const game = state.game;
   const who = game.playersById[d.assignedPlayerId]?.name || 'the player';
-  const ok = await confirmDialog({
+  const values = await formDialog({
     title: 'Mark this dare as completed?',
-    message: `“${d.description}” for ${who}. Anyone with the link can do this, so only confirm if it has really been done.`,
-    confirmText: 'Yes, it’s done!',
-    cancelText: 'Not yet',
+    description: `“${d.description}” for ${who}. Enter the completion password to confirm it has really been done.`,
+    fields: [{ name: 'password', label: 'Password', type: 'password', required: true, maxlength: 100 }],
+    submitText: 'Yes, it’s done!',
   });
-  if (!ok || state.completing.has(d.id)) return;
+  if (!values || state.completing.has(d.id)) return;
   state.completing.add(d.id);
   state.mine.add(d.id);
   updateActionState();
   try {
-    const result = await completeDare(game.id, d.id, state.online);
+    const result = await completeDare(game.id, d.id, values.password, state.online);
     if (result === 'completed') {
       confetti();
       toast(`Dare completed! ${randomMessage()}`, 'success', 5000);
@@ -430,7 +430,7 @@ async function onComplete(d) {
     }
   } catch (err) {
     state.mine.delete(d.id);
-    toast(friendlyError(err), 'error');
+    toast(err.code === 'wrong-password' ? 'Wrong password. The dare is still pending.' : friendlyError(err), 'error');
   } finally {
     state.completing.delete(d.id);
     updateActionState();

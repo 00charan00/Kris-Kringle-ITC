@@ -41,18 +41,30 @@ export async function submitDare(gameId, dareId, { description, assignedPlayerId
   }
 }
 
-/** Returns 'completed' or 'already' (someone else completed it first). */
-export async function completeDare(gameId, dareId, online = true) {
+/**
+ * Returns 'completed' or 'already' (someone else completed it first). The password is checked by
+ * the database rules, not here: it is written to `completionKeys/`, which nobody can read, in the
+ * same atomic update as the status change, and the rules reject both unless it matches.
+ */
+export async function completeDare(gameId, dareId, password, online = true) {
   if (!online) throw offlineError();
   const dareRef = ref(db, `games/${gameId}/dares/${dareId}`);
   try {
-    await withTimeout(update(dareRef, { status: 'completed', completedAt: serverTimestamp() }));
+    await withTimeout(update(ref(db), {
+      [`completionKeys/${gameId}/${dareId}`]: password,
+      [`games/${gameId}/dares/${dareId}/status`]: 'completed',
+      [`games/${gameId}/dares/${dareId}/completedAt`]: serverTimestamp(),
+    }));
     return 'completed';
   } catch (err) {
-    // Rules only allow pending -> completed, so a second completion is denied.
+    // Rules only allow pending -> completed with the right password, so a denial means either
+    // the dare is already completed or the password was wrong.
     if (isPermissionError(err)) {
       const snap = await get(dareRef).catch(() => null);
       if (snap?.exists() && snap.val().status === 'completed') return 'already';
+      const e = new Error('Wrong password.');
+      e.code = 'wrong-password';
+      throw e;
     }
     throw err;
   }
