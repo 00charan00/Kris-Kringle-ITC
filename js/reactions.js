@@ -1,6 +1,6 @@
-// Anonymous emoji reactions on dares. Each reaction is a counter that can only go up by one
-// (enforced in database.rules.json); nobody's identity is stored. This browser remembers which
-// reactions it has already given, in localStorage only, so one person can't keep tapping.
+// Anonymous emoji reactions on dares. Each reaction is a counter that can only move by one at a
+// time and never below zero (enforced in database.rules.json); nobody's identity is stored. This
+// browser remembers which reactions it has given, in localStorage only, so a tap toggles them.
 import { db, ref, runTransaction } from './firebase.js';
 import { withTimeout, offlineError } from './database.js';
 
@@ -38,17 +38,24 @@ function remember(gameId, dareId, key, on) {
   writeGiven(gameId, given);
 }
 
-/** Adds one reaction. It is remembered before the write so a double tap can't count twice. */
-export async function addReaction(gameId, dareId, key, online = true) {
+/**
+ * Gives the reaction, or takes it back if this browser already gave it. The new state is
+ * remembered before the write so a double tap can't count twice, and rolled back on failure.
+ */
+export async function toggleReaction(gameId, dareId, key, online = true) {
   if (!online) throw offlineError();
   if (!REACTIONS.some((r) => r.key === key)) throw new Error('Unknown reaction.');
-  if (hasReacted(gameId, dareId, key)) return 'already';
-  remember(gameId, dareId, key, true);
+  const removing = hasReacted(gameId, dareId, key);
+  remember(gameId, dareId, key, !removing);
   try {
-    await withTimeout(runTransaction(ref(db, `games/${gameId}/reactions/${dareId}/${key}`), (n) => (Number(n) || 0) + 1));
-    return 'added';
+    await withTimeout(runTransaction(ref(db, `games/${gameId}/reactions/${dareId}/${key}`), (n) => {
+      const cur = Number(n) || 0;
+      if (!removing) return cur + 1;
+      return cur > 0 ? cur - 1 : undefined; // undefined aborts: nothing left to take back
+    }));
+    return removing ? 'removed' : 'added';
   } catch (err) {
-    remember(gameId, dareId, key, false);
+    remember(gameId, dareId, key, removing);
     throw err;
   }
 }

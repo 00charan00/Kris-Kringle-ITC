@@ -7,7 +7,7 @@ import {
 } from './games.js';
 import { newDareId, validateDare, submitDare, completeDare, filterDares, DARE_MAX } from './dares.js';
 import { playerStats, gameTotals, leaderboard, addPlayer, newPlayerId, validatePlayerName } from './players.js';
-import { REACTIONS, hasReacted, addReaction } from './reactions.js';
+import { REACTIONS, hasReacted, toggleReaction } from './reactions.js';
 import { createSnow, snowPreference, saveSnowPreference } from './snow.js';
 import {
   $, h, debounce, toast, confirmDialog, confetti, copyText, download, safeFilename,
@@ -130,7 +130,7 @@ function updateActionState() {
     b.disabled = !state.online || state.completing.has(b.dataset.id);
   });
   document.querySelectorAll('.js-react').forEach((b) => {
-    b.disabled = !state.online || b.getAttribute('aria-pressed') === 'true' || state.reacting.has(b.dataset.key);
+    b.disabled = !state.online || state.reacting.has(b.dataset.key);
   });
 }
 
@@ -315,8 +315,8 @@ function reactionBar(d, game) {
           dataset: { key },
           'aria-pressed': String(given),
           'aria-label': `${r.label} ${r.emoji}: ${count}`,
-          title: given ? 'You reacted' : r.label,
-          disabled: !state.online || given || state.reacting.has(key),
+          title: given ? `${r.label} (tap to undo)` : r.label,
+          disabled: !state.online || state.reacting.has(key),
           onclick: () => onReact(d, r.key),
         },
         h('span', { 'aria-hidden': 'true' }, r.emoji),
@@ -471,8 +471,8 @@ async function onReact(d, key) {
   state.reacting.add(id);
   updateActionState();
   try {
-    await addReaction(state.game.id, d.id, key, state.online);
-    state.popKey = id;
+    const result = await toggleReaction(state.game.id, d.id, key, state.online);
+    if (result === 'added') state.popKey = id;
     setTimeout(() => { if (state.popKey === id) state.popKey = null; }, 800);
   } catch (err) {
     toast(friendlyError(err), 'error');
