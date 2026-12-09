@@ -25,7 +25,7 @@ const state = {
   completing: new Set(),
   reacting: new Set(), // "dareId:reaction" writes in flight
   mine: new Set(), // dare/player IDs this browser wrote, so live announcements skip our own actions
-  view: 'dashboard', // 'dashboard' (default) or 'players'
+  view: 'dares', // 'dares' (default), 'dashboard' or 'players'
   popKey: null, // reaction that was just given, so it can bounce once
 };
 
@@ -66,8 +66,8 @@ function countTo(el, value, suffix = '') {
   }
 }
 
-const VIEWS = ['dashboard', 'players'];
-const viewFromHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard');
+const VIEWS = ['dares', 'dashboard', 'players'];
+const viewFromHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dares');
 
 const els = {
   connChip: $('#conn-chip'),
@@ -95,7 +95,7 @@ function showError(title, text, art = 'snowman') {
 
 /* ---------- board tabs ---------- */
 function setView(view, { updateHash = true } = {}) {
-  state.view = VIEWS.includes(view) ? view : 'dashboard';
+  state.view = VIEWS.includes(view) ? view : 'dares';
   for (const v of VIEWS) {
     const active = v === state.view;
     $(`#view-${v}`).hidden = !active;
@@ -105,7 +105,7 @@ function setView(view, { updateHash = true } = {}) {
     tab.tabIndex = active ? 0 : -1;
   }
   if (updateHash) {
-    const hash = state.view === 'dashboard' ? '' : `#${state.view}`;
+    const hash = state.view === 'dares' ? '' : `#${state.view}`;
     if (location.hash !== hash) history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
   }
 }
@@ -184,6 +184,7 @@ function renderStats(game) {
   $('#stat-progress').setAttribute('aria-valuenow', t.percent);
   $('#stat-bar').style.width = `${t.percent}%`;
   $('#players-count').textContent = t.players;
+  $('#dares-count').textContent = t.total;
 }
 
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -253,12 +254,12 @@ function renderPlayers(game) {
           class: `player-card${state.filters.playerId === p.id ? ' is-active' : ''}${anim.extraClass || ''}`,
           style: anim.style,
           'aria-pressed': state.filters.playerId === p.id,
-          title: 'Show this player’s dares on the dashboard',
+          title: 'Show this player’s dares',
           onclick: () => {
             state.filters.playerId = p.id;
             $('#filter-player').value = p.id;
             render();
-            setView('dashboard');
+            setView('dares');
             window.scrollTo({ top: $('#board').offsetTop - 8, behavior: 'smooth' });
           },
         },
@@ -557,7 +558,7 @@ function spotlightDare(dareId) {
   $('#filter-status').value = 'all';
   $('#filter-player').value = 'all';
   render();
-  setView('dashboard');
+  setView('dares');
   const card = document.querySelector(`.dare-card[data-id="${CSS.escape(dareId)}"]`);
   if (!card) return;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });

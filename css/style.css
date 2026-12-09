@@ -381,3 +381,4 @@ dialog.modal[open] { animation: pop 0.2s ease; }
 .stack { text-align: left; margin-top: 1rem; }
 .panel .form-error { text-align: left; }
 @media (min-width: 640px) { .inline-form { flex-direction: row; } .inline-form .input { flex: 1; } }
+@media (max-width: 420px) { .tab { padding: 0.55rem 0.4rem; gap: 0.3rem; font-size: 0.9rem; } }
