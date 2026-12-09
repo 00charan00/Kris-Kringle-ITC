@@ -1,0 +1,68 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "games": {
+      "$gameId": {
+        ".read": "data.child('info').exists()",
+        ".validate": "$gameId.matches(/^[A-Za-z0-9]{6,12}$/) && newData.hasChildren(['info'])",
+
+        "info": {
+          ".read": true,
+          ".write": "!data.exists()",
+          ".validate": "newData.hasChildren(['name', 'createdAt'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+          },
+          "description": {
+            ".validate": "newData.isString() && newData.val().length <= 300"
+          },
+          "createdAt": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": { ".validate": false }
+        },
+
+        "players": {
+          "$playerId": {
+            ".write": "!data.exists() && newData.exists()",
+            ".validate": "$playerId.matches(/^-[A-Za-z0-9_-]{19}$/) && newData.hasChildren(['name', 'createdAt']) && newData.parent().parent().child('info').exists()",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && newData.val().matches(/^[\\s\\S]*\\S[\\s\\S]*$/)"
+            },
+            "createdAt": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "dares": {
+          "$dareId": {
+            ".write": "root.child('games').child($gameId).child('info').exists() && ((!data.exists() && newData.child('status').val() === 'pending') || (data.exists() && data.child('status').val() === 'pending' && newData.child('status').val() === 'completed'))",
+            ".validate": "$dareId.matches(/^-[A-Za-z0-9_-]{19}$/) && newData.hasChildren(['description', 'assignedPlayerId', 'status', 'createdAt']) && ((newData.child('status').val() === 'completed') === newData.child('completedAt').exists())",
+            "description": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280 && newData.val().matches(/^[\\s\\S]*\\S[\\s\\S]*$/) && (!data.exists() || data.val() === newData.val())"
+            },
+            "assignedPlayerId": {
+              ".validate": "newData.isString() && newData.parent().parent().parent().child('players').child(newData.val()).exists() && (!data.exists() || data.val() === newData.val())"
+            },
+            "status": {
+              ".validate": "newData.val() === 'pending' || newData.val() === 'completed'"
+            },
+            "createdAt": {
+              ".validate": "(data.exists() && data.val() === newData.val()) || (!data.exists() && newData.val() === now)"
+            },
+            "completedAt": {
+              ".validate": "newData.val() === now || (data.exists() && data.val() === newData.val())"
+            },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
