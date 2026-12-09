@@ -78,8 +78,6 @@ code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
 .btn-danger:hover:not(:disabled) { background: var(--red-100); }
 .modal .btn-danger, .confirm-danger { background: var(--red-600); color: #fff; border-color: var(--red-600); }
 .modal .btn-danger:hover { background: var(--red-700); }
-.btn-outline-light { background: transparent; color: var(--cream-100); border-color: rgba(255, 246, 223, 0.45); }
-.btn-outline-light:hover:not(:disabled) { background: rgba(255, 246, 223, 0.12); }
 .btn-link { background: none; border: 0; color: var(--green-700); text-decoration: underline; cursor: pointer; min-height: 40px; width: 100%; }
 
 /* ---------- form controls ---------- */

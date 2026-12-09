@@ -505,13 +505,6 @@ async function onCreateGame(e) {
   }
 }
 
-function surpriseMe() {
-  const game = state.game;
-  const pending = game?.dares.filter((d) => d.status === 'pending') || [];
-  if (!pending.length) return toast('No pending dares to pick from yet.', 'info');
-  spotlightDare(pending[Math.floor(Math.random() * pending.length)].id);
-}
-
 /** Clears filters so the dare is visible, then scrolls to it and makes it glow. */
 function spotlightDare(dareId) {
   Object.assign(state.filters, { query: '', playerId: 'all', status: 'all' });
@@ -547,7 +540,6 @@ function bindStaticUI() {
   $('#filter-status').addEventListener('change', (e) => { state.filters.status = e.target.value; render(); });
   $('#sort').addEventListener('change', (e) => { state.filters.sort = e.target.value; render(); });
 
-  $('#random-btn').addEventListener('click', surpriseMe);
 
   for (const v of VIEWS) $(`#tab-${v}`).addEventListener('click', () => setView(v));
   $('.tabs').addEventListener('keydown', (e) => {
